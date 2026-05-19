@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Student Flow Map</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#F5F0E8;
+    font-family:'DM Sans',sans-serif;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    min-height:100vh; padding:20px;
+  }
+  h1 {
+    font-family:'DM Mono',monospace;
+    font-size:11px; letter-spacing:0.18em;
+    text-transform:uppercase; color:#999;
+    margin-bottom:16px;
+  }
+  .wrap {
+    position:relative; border:1px solid #ddd;
+    border-radius:6px; overflow:hidden;
+    background:#FAFAF7;
+    box-shadow:0 4px 24px rgba(0,0,0,0.08);
+  }
+  canvas { display:block; }
+  .legend {
+    display:flex; gap:24px; margin-top:14px;
+    font-size:11px; color:#666;
+    font-family:'DM Mono',monospace; flex-wrap:wrap;
+  }
+  .legend-item { display:flex; align-items:center; gap:7px; }
+  .dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+</style>
+</head>
+<body>
+<h1>Student Movement — North Quad · Strathfield Girls High</h1>
+<div class="wrap">
+  <canvas id="c"></canvas>
+</div>
+<div class="legend">
+  <div class="legend-item"><div class="dot" style="background:#5B8DB8"></div>Student footprints</div>
+  <div class="legend-item"><div class="dot" style="background:#E8523A"></div>High congestion</div>
+  <div class="legend-item"><div class="dot" style="background:#F4A030"></div>Bottleneck corner</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const DPR = window.devicePixelRatio || 1;
+const CW = 720, CH = 480;
+canvas.width = CW * DPR;
+canvas.height = CH * DPR;
+canvas.style.width = CW + 'px';
+canvas.style.height = CH + 'px';
+ctx.scale(DPR, DPR);
+
+// Building layout
+const NB = {x:130, y:58,  w:470, h:64};   // North Block
+const WB = {x:130, y:58,  w:64,  h:305};  // West Block
+const CB = {x:295, y:288, w:200, h:120};  // Central Block
+
+// Central Block side exit point (right side) → walk across quad → West Block bottom entry
+// CB right side exit: x=495, y~348
+// WB bottom entry: x=162, y=363
+
+function drawFootprint(x, y, angle, isLeft, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle + (isLeft ? -0.18 : 0.18));
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#5B8DB8';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 3.2, 5.5, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(isLeft ? -1.5 : 1.5, -5, 2.2, 2.2, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+const ROUTES = [
+  // === FROM SOUTH → up West Block → into North Block ===
+  [{x:195,y:430},{x:162,y:385},{x:153,y:295},{x:153,y:168},{x:153,y:88},{x:268,y:76},{x:430,y:76},{x:580,y:76}],
+  [{x:215,y:435},{x:168,y:400},{x:155,y:312},{x:154,y:195},{x:153,y:88},{x:312,y:76},{x:508,y:76}],
+  [{x:180,y:438},{x:157,y:372},{x:150,y:255},{x:150,y:122},{x:174,y:76},{x:352,y:76},{x:555,y:76}],
+  [{x:235,y:432},{x:170,y:408},{x:156,y:328},{x:153,y:202},{x:153,y:88},{x:245,y:76},{x:448,y:76}],
+
+  // === FROM NORTH → down West Block → out south ===
+  [{x:580,y:76},{x:422,y:76},{x:265,y:76},{x:153,y:88},{x:153,y:198},{x:153,y:332},{x:162,y:408}],
+  [{x:558,y:76},{x:376,y:76},{x:220,y:76},{x:153,y:88},{x:153,y:225},{x:158,y:390}],
+  [{x:505,y:76},{x:355,y:76},{x:190,y:76},{x:153,y:90},{x:153,y:242},{x:154,y:358},{x:165,y:415}],
+
+  // === FROM CENTRAL BLOCK — exit RIGHT side → walk across quad → enter West Block bottom ===
+  [{x:495,y:335},{x:420,y:335},{x:320,y:335},{x:220,y:340},{x:162,y:355},{x:153,y:295},{x:153,y:178},{x:153,y:88},{x:280,y:76}],
+  [{x:495,y:315},{x:415,y:315},{x:310,y:318},{x:215,y:325},{x:162,y:338},{x:153,y:268},{x:153,y:155},{x:153,y:88},{x:365,y:76},{x:520,y:76}],
+  [{x:495,y:355},{x:425,y:355},{x:335,y:352},{x:228,y:355},{x:162,y:368},{x:153,y:318},{x:153,y:205},{x:153,y:88},{x:240,y:76},{x:440,y:76}],
+  [{x:495,y:298},{x:408,y:298},{x:305,y:300},{x:208,y:308},{x:162,y:322},{x:153,y:252},{x:153,y:138},{x:175,y:76},{x:395,y:76}],
+
+  // === FROM NORTH → down → exit to Central Block (right side of West Block) ===
+  [{x:545,y:76},{x:385,y:76},{x:230,y:76},{x:153,y:88},{x:153,y:210},{x:153,y:330},{x:210,y:340},{x:310,y:340},{x:420,y:340},{x:495,y:340}],
+  [{x:475,y:76},{x:305,y:76},{x:185,y:76},{x:153,y:88},{x:153,y:195},{x:153,y:315},{x:205,y:325},{x:305,y:322},{x:415,y:320},{x:495,y:318}],
+];
+
+const trails = [];
+const MAX_TRAIL_AGE = 190;
+
+class Student {
+  constructor(ri, delay) {
+    this.route = ROUTES[ri % ROUTES.length];
+    this.delay = delay; this.seg = 0; this.t = 0;
+    this.active = false; this.done = false;
+    this.speed = 0.0052 + Math.random()*0.003;
+    this.stepTimer = 0;
+    this.stepInterval = 11 + Math.floor(Math.random()*6);
+    this.isLeft = Math.random() > 0.5;
+    this.alpha = 0;
+  }
+  reset(frame) {
+    this.seg=0; this.t=0; this.done=false;
+    this.delay=frame+Math.floor(Math.random()*45);
+    this.active=false; this.alpha=0; this.stepTimer=0;
+  }
+  get pos() {
+    const a=this.route[this.seg],b=this.route[this.seg+1];
+    if(!a||!b) return null;
+    return {x:a.x+(b.x-a.x)*this.t, y:a.y+(b.y-a.y)*this.t};
+  }
+  get angle() {
+    const a=this.route[this.seg],b=this.route[this.seg+1];
+    if(!a||!b) return 0;
+    return Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2;
+  }
+  update(frame) {
+    if(frame<this.delay) return;
+    this.active=true;
+    this.alpha=Math.min(1,this.alpha+0.1);
+    this.t+=this.speed;
+    if(this.t>=1){this.t=0;this.seg++;if(this.seg>=this.route.length-1){this.done=true;return;}}
+    const p=this.pos; if(!p) return;
+    this.stepTimer++;
+    if(this.stepTimer>=this.stepInterval){
+      this.stepTimer=0; this.isLeft=!this.isLeft;
+      trails.push({x:p.x,y:p.y,angle:this.angle,isLeft:this.isLeft,born:frame,alpha:this.alpha*0.72});
+    }
+  }
+  draw() {
+    if(!this.active||this.done) return;
+    const p=this.pos; if(!p) return;
+    ctx.save();
+    ctx.globalAlpha=this.alpha;
+    ctx.fillStyle='#2D6A9F';
+    ctx.beginPath(); ctx.arc(p.x,p.y,4.5,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#FAFAF8';
+    ctx.beginPath(); ctx.arc(p.x,p.y,2,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+const students = [];
+ROUTES.forEach((_,i)=>{ for(let j=0;j<3;j++) students.push(new Student(i, i*8+j*24)); });
+
+let frame=0;
+
+function drawBuildings(heat) {
+  // Quad open space
+  ctx.fillStyle='#EDE9DF';
+  ctx.fillRect(194,122,406,166);
+
+  // Buildings
+  [NB,WB,CB].forEach(b=>{
+    ctx.fillStyle='#D8D4CA'; ctx.fillRect(b.x,b.y,b.w,b.h);
+    ctx.strokeStyle='#ADA9A0'; ctx.lineWidth=1.5; ctx.strokeRect(b.x,b.y,b.w,b.h);
+  });
+
+  // Hatching
+  ctx.strokeStyle='#C9C5BB'; ctx.lineWidth=0.5;
+  for(let x=NB.x+14;x<NB.x+NB.w;x+=16){ctx.beginPath();ctx.moveTo(x,NB.y);ctx.lineTo(x,NB.y+NB.h);ctx.stroke();}
+  for(let y=WB.y+14;y<WB.y+WB.h;y+=16){ctx.beginPath();ctx.moveTo(WB.x,y);ctx.lineTo(WB.x+WB.w,y);ctx.stroke();}
+  for(let x=CB.x+14;x<CB.x+CB.w;x+=16){ctx.beginPath();ctx.moveTo(x,CB.y);ctx.lineTo(x,CB.y+CB.h);ctx.stroke();}
+
+  // Entry arrows — south
+  ctx.strokeStyle='#C0BDB5'; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+  ctx.beginPath(); ctx.moveTo(162,430); ctx.lineTo(162,363); ctx.stroke();
+  // Entry arrows — east
+  ctx.beginPath(); ctx.moveTo(620,76); ctx.lineTo(600,76); ctx.stroke();
+  // Central block side exit path guide
+  ctx.beginPath(); ctx.moveTo(495,330); ctx.lineTo(162,355); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // West Block congestion heat
+  if(heat>0){
+    [{x:153,y:172,r:58},{x:153,y:252,r:46},{x:153,y:328,r:40}].forEach(z=>{
+      const g=ctx.createRadialGradient(z.x,z.y,0,z.x,z.y,z.r);
+      g.addColorStop(0,`rgba(232,82,58,${heat*0.62})`);
+      g.addColorStop(1,'rgba(232,82,58,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(z.x,z.y,z.r,0,Math.PI*2); ctx.fill();
+    });
+
+    // Quad crossing heat (from CB to WB)
+    const g2=ctx.createRadialGradient(310,338,0,310,338,80);
+    g2.addColorStop(0,`rgba(232,82,58,${heat*0.28})`);
+    g2.addColorStop(1,'rgba(232,82,58,0)');
+    ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(310,338,80,0,Math.PI*2); ctx.fill();
+  }
+
+  // Corner pulse
+  const pulse=(Math.sin(Date.now()*0.005)*0.5+0.5)*heat;
+  if(pulse>0){
+    const g=ctx.createRadialGradient(194,122,0,194,122,30);
+    g.addColorStop(0,`rgba(244,160,48,${pulse*0.85})`);
+    g.addColorStop(1,'rgba(244,160,48,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(194,122,30,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle=`rgba(244,160,48,${pulse*0.7})`;
+    ctx.lineWidth=2; ctx.beginPath(); ctx.arc(194,122,22,0,Math.PI*2); ctx.stroke();
+  }
+}
+
+function drawLabels(heat) {
+  ctx.font='500 11px "DM Sans",sans-serif'; ctx.fillStyle='#8A8680';
+  ctx.fillText('NORTH BLOCK', 328, 50);
+  ctx.fillText('CENTRAL BLOCK', 322, 368);
+  ctx.save(); ctx.translate(116,210); ctx.rotate(-Math.PI/2);
+  ctx.fillText('WEST BLOCK',-30,0); ctx.restore();
+
+  if(heat>0.35){
+    ctx.save(); ctx.globalAlpha=(heat-0.35)/0.65;
+    ctx.font='500 10px "DM Sans",sans-serif';
+    ctx.fillStyle='#E8523A';
+    ctx.fillText('↑ max crowding', 38, 215);
+    ctx.fillStyle='#D4720A';
+    ctx.fillText('⚡ sharp turn', 200, 118);
+    // Label for CB→WB crossing
+    ctx.fillStyle='#E8523A';
+    ctx.fillText('cross-quad flow', 240, 380);
+    ctx.restore();
+  }
+}
+
+function loop() {
+  ctx.clearRect(0,0,CW,CH);
+  ctx.fillStyle='#FAFAF8'; ctx.fillRect(0,0,CW,CH);
+
+  const heat=Math.min(1,Math.max(0,(frame-55)/75));
+  drawBuildings(heat);
+
+  // Fading footprint trails
+  for(let i=trails.length-1;i>=0;i--){
+    const tr=trails[i];
+    const age=frame-tr.born;
+    if(age>MAX_TRAIL_AGE){trails.splice(i,1);continue;}
+    drawFootprint(tr.x,tr.y,tr.angle,tr.isLeft,tr.alpha*(1-age/MAX_TRAIL_AGE));
+  }
+
+  students.forEach(s=>{s.update(frame);s.draw();});
+  drawLabels(heat);
+  students.forEach(s=>{if(s.done) s.reset(frame);});
+
+  if(frame>440) frame=130;
+  else frame++;
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
